@@ -24,6 +24,7 @@ h1{font-size:1.3rem;margin:0}
 h2{font-size:.95rem;margin:0 0 10px}
 h3{font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:18px 2px 8px;font-weight:600}
 #st{font-size:.75rem;color:var(--mut)}
+.bsw{border:0;background:none;padding:0 0 2px;color:var(--ac);font-weight:600;font-size:.85rem}
 svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 button{font:inherit;color:var(--tx);background:var(--btn);border:1px solid var(--ln);border-radius:10px;padding:9px 14px;cursor:pointer}
 button:active,.item:active{filter:brightness(.93)}
@@ -81,7 +82,8 @@ svg text{fill:var(--mut);font-size:10px}.bi{fill:var(--ac)}.be{fill:var(--mut);o
 @media(min-width:900px){
  #nav{display:none}
  #side{display:flex;flex-direction:column;gap:4px;position:fixed;left:0;top:0;bottom:0;width:230px;background:var(--card);border-right:1px solid var(--ln);padding:22px 12px;z-index:5}
- #side .brand{font-weight:700;font-size:1.05rem;padding:0 10px 14px}
+ #side button.brand{font-weight:700;font-size:1.02rem;padding:6px 12px 14px;color:var(--tx);border-bottom:1px solid var(--ln);border-radius:0;margin-bottom:6px}
+ .bsw{display:none}
  #side button{display:flex;align-items:center;gap:12px;border:0;background:none;text-align:left;padding:10px 12px;color:var(--mut)}
  #side button.on{background:color-mix(in srgb,var(--ac) 13%,transparent);color:var(--ac);font-weight:600}
  .wrap{margin-left:230px;max-width:none;padding:28px 36px 60px}
@@ -97,7 +99,7 @@ svg text{fill:var(--mut);font-size:10px}.bi{fill:var(--ac)}.be{fill:var(--mut);o
 <body>
 <aside id="side"></aside>
 <div class="wrap">
-<div class="top"><h1 id="ttl">Tableau de bord</h1><span id="st"></span></div>
+<div class="top"><div><button id="bsw" class="bsw" data-go="biens" title="Changer de bien"></button><h1 id="ttl">Tableau de bord</h1></div><span id="st"></span></div>
 <main id="main"></main>
 </div>
 <button id="fab" aria-label="Ajouter" data-fab="1">+</button>
@@ -150,20 +152,34 @@ const icon=k=>'<svg class="i" viewBox="0 0 24 24" aria-hidden="true">'+IC[k]+'</
 const TABS=[['dash','Accueil','Tableau de bord'],['lots','Lots','Lots et locataires'],['loyers','Loyers','Loyers'],['dep','Dépenses','Dépenses'],['bilan','Bilan','Bilan et fiscalité'],['reg','Réglages','Réglages']];
 const PILL={'Payé':'ok','Loué':'ok','En attente':'warn','Vacant':'warn','Impayé':'bad','Travaux':'mu','Amélioration':'ac','Entretien':'warn'};
 const blank=()=>({p:{prix:0,frais:0,debut:'',credit:0,debcred:'',capital:0,taux:0,duree:0,valeur:0,regime:'',tmi:0,bailleur:'',adresse:'',objectif:0},lots:[],loyers:[],charges:[],travaux:[],echeances:[],contacts:[],valeurs:[]});
-const LK='immeuble-v1',BK='immeuble-lastbackup';
-let S=blank(),tab='dash',sub='charges',month=today().slice(0,7),modal=null,tmr,installEvt=null;
+const LK='immeuble-v2',LK1='immeuble-v1',BK='immeuble-lastbackup';
+const TYPES=['Immeuble','Appartement','Maison','Local commercial','Autre'];
+const ICO={Immeuble:'🏢',Appartement:'🏠',Maison:'🏡','Local commercial':'🏪',Autre:'📍'};
+const ico=t=>ICO[t]||'📍';
+let ROOT=null,S=blank(),tab='dash',sub='charges',month=today().slice(0,7),modal=null,tmr,installEvt=null;
 const st=m=>{$('#st').textContent=m};
-function lsGet(){try{const v=localStorage.getItem(LK);return v?JSON.parse(v):null}catch(e){return null}}
 function merge(o){const b=blank();return Object.assign(b,o,{p:Object.assign(b.p,(o&&o.p)||{})})}
+function wrap(o){return{v:2,cur:'b1',biens:[{id:'b1',nom:'Immeuble Sauzède',type:'Immeuble',data:merge(o)}]}}
+function fixRoot(r){
+ if(!r||!Array.isArray(r.biens)||!r.biens.length)return wrap(blank());
+ r.biens.forEach(b=>{b.id=b.id||uid();b.nom=b.nom||'Mon bien';b.type=b.type||'Autre';b.data=merge(b.data)});
+ if(!r.biens.some(b=>b.id===r.cur))r.cur=r.biens[0].id;
+ return r;
+}
+function lsGet(){try{const v=localStorage.getItem(LK);if(v)return JSON.parse(v);const o=localStorage.getItem(LK1);if(o)return wrap(JSON.parse(o))}catch(e){}return null}
+function curB(){return ROOT.biens.find(b=>b.id===ROOT.cur)}
+function useBien(id){ROOT.cur=id;S=curB().data}
+function withBien(b,f){const o=S;S=b.data;try{return f()}finally{S=o}}
+function anyData(){return ROOT.biens.some(b=>withBien(b,hasData))}
 function save(){
- try{localStorage.setItem(LK,JSON.stringify(S));st('✓ Enregistré sur cet appareil')}catch(e){st('Erreur d’enregistrement')}
+ try{localStorage.setItem(LK,JSON.stringify(ROOT));st('✓ Enregistré sur cet appareil')}catch(e){st('Erreur d’enregistrement')}
 }
 function dl(name,txt,type){
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type}));a.download=name;
  document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
 }
 function lastBackup(){try{return localStorage.getItem(BK)||''}catch(e){return''}}
-function backupFile(){dl('immeuble-sauvegarde-'+today()+'.json',JSON.stringify(S,null,1),'application/json');try{localStorage.setItem(BK,today())}catch(e){}st('✓ Sauvegarde téléchargée')}
+function backupFile(){dl('biens-sauvegarde-'+today()+'.json',JSON.stringify(ROOT,null,1),'application/json');try{localStorage.setItem(BK,today())}catch(e){}st('✓ Sauvegarde téléchargée')}
 function loan(k){
  const p=S.p,cap=num(p.capital),n=Math.round(num(p.duree)*12),r=num(p.taux)/1200;
  if(!cap||!n)return null;
@@ -205,6 +221,21 @@ function calc(){
  }
  return c;
 }
+function enrich(c){
+ const p=S.p,L=c.L,e={};
+ if(L&&p.debcred){
+  const cr=k=>{const x=loan(k);return x?x.crd:0};
+  e.cap=num(p.capital)-L.crd;
+  e.capMois=L.k<L.n?L.crd-cr(L.k+1):0;
+  e.cap12=L.crd-cr(L.k+12);
+ }
+ e.cf=c.m?c.net-c.credit*c.mc:null;
+ e.tot=(e.cap||0)+(e.cf||0);
+ e.moy=c.m?e.tot/c.m:null;
+ e.prev12=c.pot?c.prevAn+(e.cap12||0):null;
+ if(c.valeur)e.pv=c.valeur-c.inv;
+ return e;
+}
 function chart(){
  const ms=[];for(let i=11;i>=0;i--)ms.push(shift(today().slice(0,7),-i));
  const inc=ms.map(m=>S.loyers.filter(l=>l.statut==='Payé'&&l.mois===m).reduce((s,l)=>s+num(l.loyer)+num(l.prov),0));
@@ -245,7 +276,7 @@ function cats(){
 function hasData(){return S.lots.length||S.loyers.length||S.charges.length||S.travaux.length||num(S.p.prix)}
 function todo(){
  let r='';const t=today(),cur=t.slice(0,7),c=calc();
- if(hasData()){const lb=lastBackup();if(!lb||lb<addD(t,-30))r+=ar('ac',lb?'Dernière sauvegarde le '+fd(lb):'Aucune sauvegarde pour le moment','Vos données ne sont que sur cet appareil : téléchargez une sauvegarde.','<button data-bkdl="1">Sauvegarder</button>')}
+ if(anyData()){const lb=lastBackup();if(!lb||lb<addD(t,-30))r+=ar('ac',lb?'Dernière sauvegarde le '+fd(lb):'Aucune sauvegarde pour le moment','Vos données ne sont que sur cet appareil : téléchargez une sauvegarde.','<button data-bkdl="1">Sauvegarder</button>')}
  if(c.nimp)r+=ar('bad',c.nimp+' loyer(s) impayé(s)',eur(c.imp)+' à relancer','<button data-go="loyers">Voir</button>');
  const late=S.loyers.filter(l=>l.statut==='En attente'&&(l.mois||'')<cur).length;
  if(late)r+=ar('warn',late+' loyer(s) en attente d’un mois passé','Marquez-les « Payé » ou « Impayé ».','<button data-go="loyers">Voir</button>');
@@ -275,6 +306,7 @@ function dash(){
  h+='<div class="card hero"><small>Rendement net'+(c.m?' · '+c.m+' mois pris en compte':'')+'</small><div class="hh"><div><small>Annualisé</small><b>'+pc(c.nette)+'</b></div><div><small>Mensuel</small><b>'+(c.nette==null?'—':pc(c.nette/12))+'</b></div></div><div class="sub"><span>Brut '+pc(c.brut)+'</span><span>Net '+(c.m?eur(c.net/c.m):'—')+'/mois</span><span>Cash-flow '+(c.cf==null?'—':eur(c.cf)+'/mois')+'</span></div></div>';
  if(num(S.p.objectif)&&c.nette!=null){const ob=num(S.p.objectif)/100,pr=Math.min(100,Math.max(0,Math.round(c.nette/ob*100)));h+='<div class="card"><h2>Objectif de rendement net</h2><b>'+pc(c.nette)+'</b> <span class="mut">sur '+pc(ob)+' visés</span><div class="bar"><i style="width:'+pr+'%"></i></div></div>'}
  h+='<div class="kp"><div class="k"><span>Investi</span><b>'+eur(c.inv)+'</b></div><div class="k"><span>Encaissé</span><b>'+eur(c.hc+c.prov)+'</b></div><div class="k"><span>Résultat net</span><b>'+eur(c.net)+'</b></div><div class="k"><span>Occupation</span><b>'+(c.occ==null?'—':Math.round(c.occ*100)+' %')+'</b></div></div>';
+ if(c.m){const e=enrich(c);h+='<div class="card"><h2>Enrichissement</h2>'+line('Capital remboursé (crédit)',e.cap==null?'<span class="mut">crédit à renseigner</span>':eur(e.cap))+line('Cash-flow cumulé',eur(e.cf))+line('Enrichissement total',eur(e.tot),1)+'<p class="mut">Soit '+eur(e.moy)+'/mois en moyenne'+(e.capMois?' · ce mois-ci, '+eur(e.capMois)+' de capital remboursé':'')+(e.prev12!=null?' · prévision 12 mois : '+eur(e.prev12):'')+'.</p></div>'}
  h+='<div class="cols"><div>';
  h+='<div class="card"><h2>12 derniers mois</h2><div class="leg"><i style="background:var(--ac)"></i>Encaissé<i style="background:var(--mut);opacity:.55"></i>Dépensé</div>'+chart()+'</div></div><div>';
  h+='<div class="card"><h2>Occupation</h2>'+(c.occ==null?'<span class="mut">Ajoutez vos lots dans l’onglet Lots.</span>':'<b>'+S.lots.filter(l=>l.statut==='Loué').length+' loué(s) sur '+S.lots.length+'</b> <span class="mut">· potentiel '+eur(c.pot)+'/mois</span><div class="bar"><i style="width:'+Math.round(c.occ*100)+'%"></i></div>')+'</div>';
@@ -312,6 +344,8 @@ function depV(){
 function bilanV(){
  const c=calc();let h='<div class="cols"><div>';
  h+='<div class="card"><h2>Rendement depuis le début</h2>'+line('Investissement total',eur(c.inv))+line('dont améliorations',eur(c.amel))+line('Loyers encaissés (HC)',eur(c.hc))+line('Provisions perçues',eur(c.prov))+line('Charges et entretien','− '+eur(c.ch))+line('Résultat net',eur(c.net),1)+line('Rendement brut',pc(c.brut))+line('Rendement net',pc(c.nette))+line('Rendement brut théorique (lots loués)',pc(c.theo))+'<p class="mut">Avant impôts. Rendement = cumul ÷ mois pris en compte × 12 ÷ investissement. Le mois en cours compte dès qu’un de ses loyers est payé.</p></div>';
+ const e=enrich(c);
+ h+='<div class="card"><h2>Enrichissement</h2>'+(c.m?line('Capital remboursé via le crédit',e.cap==null?'<span class="mut">à renseigner</span>':eur(e.cap))+line('Cash-flow cumulé (après crédit)',eur(e.cf))+line('Enrichissement total',eur(e.tot),1)+line('Moyenne par mois',eur(e.moy))+(e.capMois?line('Capital remboursé ce mois-ci',eur(e.capMois)):'')+(e.pv!=null?line('Avec la plus-value latente',eur(e.tot+e.pv)):'')+(e.prev12!=null?line('Prévision sur les 12 prochains mois',eur(e.prev12)+' <span class="mut">(dont '+eur(e.cap12||0)+' de capital)</span>'):'')+'<p class="mut">Enrichissement = capital remboursé à la banque (la part de chaque mensualité qui augmente votre patrimoine) + cash-flow (ce qu’il reste après charges et mensualités).'+(e.cap==null?' Pour le capital remboursé, renseignez le capital, le taux, la durée et la date de début du crédit dans Réglages › Crédit.':'')+'</p>':'<span class="mut">Renseignez l’acquisition (prix et date de début) pour calculer l’enrichissement.</span>')+'</div>';
  if(c.pot)h+='<div class="card"><h2>Prévisionnel sur 12 mois</h2>'+line('Loyers + provisions (lots loués)',eur((c.pot+c.potP)*12))+line('Dépenses estimées','− '+eur(c.chAn))+line('Crédit','− '+eur(c.credit*12))+line('Cash-flow prévisionnel',eur(c.prevAn)+' <span class="mut">('+eur(c.prevAn/12)+'/mois)</span>',1)+'</div>';
  if(c.tax){const t=c.tax;h+='<div class="card"><h2>Fiscalité indicative ('+esc(S.p.regime)+')</h2>'+line('Loyers annualisés (HC)',eur(t.brutAn))+line('Base imposable estimée',eur(t.base))+line('Impôt + prélèvements sociaux',eur(t.impot))+line('Rendement net-net annualisé',pc(t.nn),1)+'<p class="mut">'+(S.p.regime==='Micro-foncier'&&t.brutAn>15000?'⚠ Le micro-foncier n’est possible que jusqu’à 15 000 € de loyers par an. ':'')+'Estimation simplifiée à valider avec un comptable.</p></div>'}
  else h+='<div class="card"><h2>Fiscalité indicative</h2><p class="mut">Choisissez votre régime fiscal pour obtenir une estimation.</p><button data-acq="fisc">Renseigner</button></div>';
@@ -328,7 +362,8 @@ function bilanV(){
 function regV(){
  const p=S.p,c=calc(),L=c.L,lb=lastBackup();
  const it=(k,t,s)=>'<div class="item" data-acq="'+k+'"><div class="l"><b>'+t+'</b><span class="mut">'+s+'</span></div><span>›</span></div>';
- let h='<h3>Mon immeuble</h3>'
+ let h='<h3>Mes biens</h3><div class="item" data-go="biens"><div class="l"><b>'+ROOT.biens.length+' bien(s)</b><span class="mut">Changer de bien, en ajouter un, vue d’ensemble</span></div><span>›</span></div>'
+ +'<h3>'+ico(curB().type)+' '+esc(curB().nom)+'</h3>'
  +it('acq','Acquisition',p.prix?eur(num(p.prix))+' + '+eur(num(p.frais))+' de frais':'À renseigner')
  +it('pret','Crédit immobilier',c.credit?eur(c.credit)+'/mois'+(L&&p.debcred?' · reste '+eur(L.crd):''):'À renseigner')
  +it('fisc','Valeur et fiscalité',p.valeur?'Valeur '+eur(num(p.valeur))+(p.regime?' · '+esc(p.regime):''):'À renseigner')
@@ -339,6 +374,13 @@ function regV(){
  +'<div class="item" data-exp="1"><div class="l"><b>Exporter vers un tableur</b><span class="mut">Loyers, charges et travaux en CSV</span></div><span>›</span></div>';
  if(installEvt)h+='<h3>Application</h3><div class="item" data-install="1"><div class="l"><b>Installer l’application</b><span class="mut">L’ouvrir dans sa propre fenêtre, comme une vraie app</span></div><span>›</span></div>';
  return h+'<p class="mut" style="text-align:center;margin-top:18px">Vos données sont enregistrées uniquement dans ce navigateur, sur cet appareil.<br>Astuce : ouvrez un loyer « Payé » pour générer sa quittance.</p>';
+}
+function biensV(){
+ const T={cf:0,en:0,pat:0,pot:0};let cfOk=false;
+ const rows=ROOT.biens.map(b=>withBien(b,()=>{const c=calc(),e=enrich(c);if(c.cf!=null){T.cf+=c.cf;cfOk=true}T.en+=e.tot||0;if(c.valeur)T.pat+=c.valeur-c.crd;T.pot+=c.pot;return{b,c,e}}));
+ let h='<div class="card hero"><small>Vue d’ensemble · '+ROOT.biens.length+' bien(s)</small><div class="hh"><div><small>Enrichissement total</small><b>'+eur(T.en)+'</b></div><div><small>Cash-flow mensuel</small><b>'+(cfOk?eur(T.cf):'—')+'</b></div></div><div class="sub"><span>Loyers potentiels '+eur(T.pot)+'/mois</span>'+(T.pat?'<span>Patrimoine net '+eur(T.pat)+'</span>':'')+'</div></div>';
+ h+=rows.map(({b,c,e})=>'<div class="item" data-bien="'+b.id+'"><div class="l"><b>'+ico(b.type)+' '+esc(b.nom)+'</b><span class="mut">'+esc(b.type)+' · '+b.data.lots.length+' lot(s) · rendement net '+pc(c.nette)+'</span><span class="mut">Cash-flow '+(c.cf==null?'—':eur(c.cf)+'/mois')+' · enrichissement '+eur(e.tot)+'</span></div><div class="r">'+(b.id===ROOT.cur?'<span class="pill ok">Affiché</span>':'<span class="pill mu">Ouvrir</span>')+'<button class="pill ac" data-ebien="'+b.id+'">Modifier</button></div></div>').join('');
+ return h+'<p class="mut" style="text-align:center">Appuyez sur un bien pour l’afficher, ou sur + pour en ajouter un.</p>';
 }
 function backBtn(){return '<button data-go="reg" style="margin-bottom:12px">‹ Réglages</button>'}
 function echV(){
@@ -379,7 +421,8 @@ function qtext(){
 }
 function modalV(){
  const k=modal.key;
- if(k==='bak')return '<div class="bd" data-close="1"></div><div class="sheet"><h2>Restaurer / transférer</h2><p class="mut">Choisissez un fichier de sauvegarde (.json), ou collez ici le texte copié depuis la version Claude (Réglages › Sauvegarde et restauration › Copier). Puis appuyez sur « Importer » : cela remplace les données actuelles.</p><textarea id="bk" rows="8" placeholder="Collez votre sauvegarde ici…"></textarea><div class="err" id="merr"></div><div class="acts"><button data-close="1">Fermer</button><button data-bkfile="1">Choisir un fichier</button><button class="pri" data-bkimp="1">Importer</button></div></div>';
+ if(k==='bien'){const b=modal.id?ROOT.biens.find(x=>x.id===modal.id):null;return '<div class="bd" data-close="1"></div><div class="sheet"><h2>'+(b?'Modifier le bien':'Ajouter un bien')+'</h2><p class="mut">Chaque bien a ses propres lots, loyers, dépenses, crédit et bilan.</p><label>Nom du bien<input data-n="nom" value="'+esc(b?b.nom:'')+'" placeholder="Ex. : Appartement rue des Lilas"></label><label>Type'+inp('sel',TYPES,'data-n="type"',b?b.type:'Appartement')+'</label><div class="err" id="merr"></div><div class="acts"><button data-close="1">Annuler</button>'+(b&&ROOT.biens.length>1?'<button data-delb="1" style="color:var(--bad)">Supprimer</button>':'')+'<button class="pri" data-saveb="1">Enregistrer</button></div></div>'}
+ if(k==='bak')return '<div class="bd" data-close="1"></div><div class="sheet"><h2>Restaurer / transférer</h2><p class="mut">Choisissez un fichier de sauvegarde (.json), ou collez ici le texte copié depuis la version Claude (Réglages › Sauvegarde et restauration › Copier). Puis appuyez sur « Importer ». Une sauvegarde de la version Claude remplace les données du bien affiché (« '+esc(curB().nom)+' ») ; une sauvegarde complète de cette application remplace tous vos biens.</p><textarea id="bk" rows="8" placeholder="Collez votre sauvegarde ici…"></textarea><div class="err" id="merr"></div><div class="acts"><button data-close="1">Fermer</button><button data-bkfile="1">Choisir un fichier</button><button class="pri" data-bkimp="1">Importer</button></div></div>';
  if(k==='exp')return '<div class="bd" data-close="1"></div><div class="sheet"><h2>Export tableur</h2><p class="mut">Téléchargez le fichier CSV et ouvrez-le avec Excel, Numbers ou Google Sheets (colonnes séparées par des points-virgules). Vous pouvez aussi copier le texte.</p><textarea id="bk" rows="10">'+esc(csv())+'</textarea><div class="err" id="merr"></div><div class="acts"><button data-close="1">Fermer</button><button data-bkcopy="1">Copier</button><button class="pri" data-csvdl="1">Télécharger le CSV</button></div></div>';
  if(k==='quit')return '<div class="bd" data-close="1"></div><div class="sheet"><h2>Quittance de loyer</h2><div id="qt">'+esc(qtext())+'</div><div class="err" id="merr"></div><div class="acts"><button data-close="1">Fermer</button><button data-qcopy="1">Copier</button><button class="pri" data-print="1">Imprimer / PDF</button></div></div>';
  const cfg=CFG[k],isP=!!cfg.p;
@@ -419,10 +462,12 @@ function gen(m){
 function render(){
  const nav=TABS.map(([k,s,t])=>'<button data-tab="'+k+'" class="'+(k===tab||(k==='reg'&&(tab==='ech'||tab==='cont'))?'on':'')+'">'+icon(k)+'<span>'+s+'</span></button>').join('');
  $('#nav').innerHTML=nav;
- $('#side').innerHTML='<div class="brand">🏢 Immeuble Sauzède</div>'+nav;
- $('#ttl').textContent=({ech:'Échéances',cont:'Contacts'})[tab]||TABS.find(x=>x[0]===tab)[2];
- $('#main').innerHTML=tab==='dash'?dash():tab==='lots'?lotsV():tab==='loyers'?loyersV():tab==='dep'?depV():tab==='bilan'?bilanV():tab==='ech'?echV():tab==='cont'?contV():regV();
- $('#fab').style.display=(tab==='lots'||tab==='loyers'||tab==='dep'||tab==='ech'||tab==='cont')?'flex':'none';
+ const bn=ico(curB().type)+' '+esc(curB().nom)+' ▾';
+ $('#side').innerHTML='<button class="brand" data-go="biens" title="Changer de bien">'+bn+'</button>'+nav;
+ $('#bsw').innerHTML=bn;
+ $('#ttl').textContent=({ech:'Échéances',cont:'Contacts',biens:'Mes biens'})[tab]||TABS.find(x=>x[0]===tab)[2];
+ $('#main').innerHTML=tab==='biens'?biensV():tab==='dash'?dash():tab==='lots'?lotsV():tab==='loyers'?loyersV():tab==='dep'?depV():tab==='bilan'?bilanV():tab==='ech'?echV():tab==='cont'?contV():regV();
+ $('#fab').style.display=(tab==='biens'||tab==='lots'||tab==='loyers'||tab==='dep'||tab==='ech'||tab==='cont')?'flex':'none';
  $('#modal').innerHTML=modal?modalV():'';
 }
 async function copy(txt,okMsg){
@@ -431,11 +476,25 @@ async function copy(txt,okMsg){
  }
 }
 document.addEventListener('click',e=>{
- const el=e.target.closest('[data-tab],[data-sub],[data-fab],[data-open],[data-cyc],[data-mm],[data-gen],[data-acq],[data-save],[data-delm],[data-close],[data-go],[data-quit],[data-bak],[data-bkcopy],[data-bkimp],[data-bkfile],[data-bkdl],[data-csvdl],[data-qcopy],[data-print],[data-allpaid],[data-exp],[data-irl],[data-install]');
+ const el=e.target.closest('[data-tab],[data-sub],[data-fab],[data-open],[data-cyc],[data-mm],[data-gen],[data-acq],[data-save],[data-delm],[data-close],[data-go],[data-quit],[data-bak],[data-bkcopy],[data-bkimp],[data-bkfile],[data-bkdl],[data-csvdl],[data-qcopy],[data-print],[data-allpaid],[data-exp],[data-irl],[data-install],[data-bien],[data-ebien],[data-saveb],[data-delb]');
  if(!el)return;const d=el.dataset;
  if(d.tab||d.go){tab=d.tab||d.go;window.scrollTo(0,0);render()}
  else if(d.sub){sub=d.sub;render()}
- else if(d.fab){modal={key:tab==='dep'?sub:tab==='ech'?'echeances':tab==='cont'?'contacts':tab,id:null};render()}
+ else if(d.bien){useBien(d.bien);tab='dash';month=today().slice(0,7);save();window.scrollTo(0,0);render()}
+ else if(d.ebien){modal={key:'bien',id:d.ebien};render()}
+ else if(d.saveb){
+  const nom=$('#modal [data-n="nom"]').value.trim(),type=$('#modal [data-n="type"]').value;
+  if(!nom){$('#merr').textContent='Renseignez le nom du bien';return}
+  if(modal.id)Object.assign(ROOT.biens.find(x=>x.id===modal.id),{nom,type});
+  else{const dd=blank();if(type!=='Immeuble')dd.lots.push({id:uid(),nom:'Logement',type:type,statut:'Vacant',loyer:'',prov:''});const b={id:uid(),nom,type,data:dd};ROOT.biens.push(b);useBien(b.id);tab='dash'}
+  modal=null;save();render();
+ }
+ else if(d.delb){
+  if(!el.dataset.sure){el.dataset.sure=1;el.textContent='Supprimer ce bien et toutes ses données ?';return}
+  ROOT.biens=ROOT.biens.filter(x=>x.id!==modal.id);if(!ROOT.biens.some(b=>b.id===ROOT.cur))useBien(ROOT.biens[0].id);
+  modal=null;save();render();
+ }
+ else if(d.fab){modal={key:tab==='biens'?'bien':tab==='dep'?sub:tab==='ech'?'echeances':tab==='cont'?'contacts':tab,id:null};render()}
  else if(d.open){const[k,id]=d.open.split('|');modal={key:k,id};render()}
  else if(d.acq){modal={key:d.acq,id:null};render()}
  else if(d.bak){modal={key:'bak'};render()}
@@ -455,9 +514,11 @@ document.addEventListener('click',e=>{
  else if(d.bkcopy)copy($('#bk').value,'✓ Texte copié');
  else if(d.print){try{window.print()}catch(e){$('#merr').textContent='Impression indisponible : utilisez « Copier ».'}}
  else if(d.bkimp){
-  try{const o=JSON.parse($('#bk').value);if(!o||typeof o!=='object'||!o.p)throw 0;
-   if(hasData()&&!el.dataset.sure){el.dataset.sure=1;el.textContent='Confirmer le remplacement ?';return}
-   S=merge(o);modal=null;tab='dash';save();render();st('✓ Données importées')}
+  try{const o=JSON.parse($('#bk').value);if(!o||typeof o!=='object'||!(o.p||o.biens))throw 0;
+   const all=!!o.biens;
+   if((all?anyData():hasData())&&!el.dataset.sure){el.dataset.sure=1;el.textContent=all?'Remplacer tous les biens ?':'Remplacer « '+curB().nom+' » ?';return}
+   if(all){ROOT=fixRoot(o);S=curB().data}else{curB().data=merge(o);S=curB().data}
+   modal=null;tab='dash';save();render();st('✓ Données importées')}
   catch(x){$('#merr').textContent='Sauvegarde invalide : vérifiez le fichier ou le texte collé.'}
  }
  else if(d.delm){
@@ -471,8 +532,7 @@ $('#bkf').addEventListener('change',e=>{
  const r=new FileReader();r.onload=()=>{const t=$('#bk');if(t){t.value=r.result;const m=$('#merr');m.style.color='var(--ok)';m.textContent='Fichier chargé : appuyez sur « Importer ».'}};r.readAsText(f);
 });
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;if(tab==='reg'&&!modal)render()});
-const local=lsGet();
-if(local)S=merge(local);
+ROOT=fixRoot(lsGet());S=curB().data;
 render();
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(()=>{});
